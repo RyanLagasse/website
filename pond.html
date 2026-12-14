@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ASCII Koi Pond</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
+  :root{--bg:#0a100c;--ui:rgba(255,255,255,.45);--ui-strong:rgba(255,255,255,.85)}
+  :root[data-theme="paper"]{--bg:#efe8d6;--ui:rgba(60,50,35,.5);--ui-strong:rgba(40,32,20,.9)}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  .ui{position:fixed;background:var(--bg);padding:3px 8px;border-radius:3px;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ui);z-index:2}
+  #title{left:10px;top:8px;pointer-events:none}
+  #title b{color:var(--ui-strong);font-weight:600;margin-right:.6em}
+  #hint{left:10px;bottom:8px;pointer-events:none}
+  #theme{right:16px;top:10px;background:none;border:1px solid var(--ui);border-radius:3px;padding:4px 10px;cursor:pointer}
+  #theme:hover{color:var(--ui-strong);border-color:var(--ui-strong)}
+  html.embed .ui{display:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="ui" id="title"><b>05</b>koi pond — full</div>
+<div class="ui" id="hint">move cursor · click to feed · t theme · r rain</div>
+<button class="ui" id="theme">paper</button>
+<script>
+const TAU = Math.PI * 2;
+const PAUSED = new URLSearchParams(location.search).has('pause');
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.documentElement.classList.add('embed');
+let T = 0;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const rng = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const R = rng(12345);
+const rand = (a, b) => a + (b - a) * R();
+function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return (h & 0xffff) / 65536; };
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function ramp(stops, L) {
+  const c = stops.map(hexToRgb), out = [];
+  for (let i = 0; i < L; i++) {
+    const t = i / (L - 1) * (c.length - 1), k = Math.min(c.length - 2, Math.floor(t)), f = t - k;
+    out.push(`rgb(${c[k].map((v, j) => Math.round(lerp(v, c[k + 1][j], f))).join(',')})`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- fish
+class Fish {
+  constructor(o) {
+    Object.assign(this, {
+      x: 0, y: 0, heading: 0, size: 100, speed: 60, turn: 2, girth: .12, segs: 16,
+      wfreq: 5, amp: .08, finLen: 1, finSpread: 1.4, finW: 1, finAlpha: .8,
+      tailN: 9, dorsalN: 6, analN: 6, pelvic: true, memb: .45, minTurn: .7, color: '#fff', finColor: null,
+      spots: [], spotColor: 'rgba(0,0,0,.6)', seed: 1, eye: '#000'
+    }, o);
+    const r = rng(this.seed * 977 + 13);
+    this.rand = Array.from({ length: 64 }, r);
+    this.segLen = this.size / this.segs;
+    this.spine = [];
+    for (let i = 0; i < this.segs; i++)
+      this.spine.push({ x: this.x - Math.cos(this.heading) * i * this.segLen, y: this.y - Math.sin(this.heading) * i * this.segLen });
+    this.flip = -Math.sign(Math.cos(this.heading)) || 1;
+    this.wph = r() * TAU; this.curSpeed = this.speed * .6; this.t = r() * 10;
+    this.omega = 0; this.desired = this.heading; this.urg = 1;
+    this.thrust = 0; this.kick = r() * 2; this.ampNow = this.amp * .5;
+    this.tips = [];
+  }
+  get head() { return this.spine[0]; }
+  setSize(S) {
+    this.size = S; this.segLen = S / this.segs;
+    const h = this.head;
+    this.spine.forEach((p, i) => { p.x = h.x - Math.cos(this.heading) * i * this.segLen; p.y = h.y - Math.sin(this.heading) * i * this.segLen; });
+  }
+  // steering only records intent; update() turns toward it with eased angular velocity
+  steer(tx, ty, dt, urgency = 1) {
+    this.desired = Math.atan2(ty - this.head.y, tx - this.head.x); this.urg = urgency;
+  }
+  update(dt, speedMul = 1) {
+    this.t += dt;
+    const v = this.speed * speedMul, drag = .8;
+    // burst-and-glide: a few tail beats of thrust, then coast until speed bleeds off
+    this.kick -= dt;
+    const need = Math.abs(angDiff(this.heading, this.desired));
+    if (this.kick <= 0 && (this.curSpeed < v * .9 || need > 1.2)) this.kick = (.7 + this.rand[(this.t * 7 | 0) % 64] * .8) / Math.sqrt(speedMul);
+    this.thrust = lerp(this.thrust, this.kick > 0 ? 1 : .35, 1 - Math.exp(-dt * 3));
+    this.curSpeed += (this.thrust * v * drag * 1.7 - this.curSpeed * drag) * dt;
+    // turning: angular velocity eases toward a target, capped so the turning circle stays wider than the body
+    const maxW = this.curSpeed / (this.size * this.minTurn) * Math.min(this.urg, 2);
+    const wantW = clamp(angDiff(this.heading, this.desired) * 1.1, -maxW, maxW);
+    this.omega = lerp(this.omega, wantW, 1 - Math.exp(-dt * 1.6));
+    this.heading += this.omega * dt;
+    const h = this.head;
+    h.x += Math.cos(this.heading) * this.curSpeed * dt; h.y += Math.sin(this.heading) * this.curSpeed * dt;
+    for (let i = 1; i < this.segs; i++) {
+      const a = this.spine[i - 1], b = this.spine[i];
+      const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+      b.x = a.x + dx / L * this.segLen; b.y = a.y + dy / L * this.segLen;
+    }
+    // keep the dorsal fin on the screen-up side; continuous in heading so it only swaps when swimming vertically
+    this.flip = lerp(this.flip, clamp(-Math.cos(this.heading) * 3, -1, 1), 1 - Math.exp(-dt * 3));
+    this.wph += dt * this.wfreq * (.25 + .9 * this.thrust);
+    this.ampNow = lerp(this.ampNow, this.amp * (.3 + .7 * this.thrust), 1 - Math.exp(-dt * 3));
+  }
+  points() {
+    const P = [], n = this.segs;
+    for (let i = 0; i < n; i++) {
+      const a = this.spine[i], b = i === 0 ? this.spine[1] : this.spine[i];
+      const c = i === 0 ? this.spine[0] : this.spine[i - 1];
+      let fx = i === 0 ? a.x - b.x : c.x - a.x, fy = i === 0 ? a.y - b.y : c.y - a.y;
+      const L = Math.hypot(fx, fy) || 1; fx /= L; fy /= L;
+      const u = i / (n - 1), nx = -fy, ny = fx;
+      const off = Math.sin(this.wph - u * 4.5) * this.ampNow * this.size * (.02 + u * u * 1.1);
+      P.push({ x: a.x + nx * off, y: a.y + ny * off, fx, fy, nx, ny, u });
+    }
+    return P;
+  }
+  width(u) {
+    const W = this.size * this.girth;
+    return W * (u < .22 ? .62 + .38 * Math.sin(u / .22 * Math.PI / 2) : 1 - .8 * smooth((u - .22) / .78));
+  }
+  strand(g, x, y, ang, len, w, ph, curl, alpha, m = 7) {
+    const pts = [{ x, y }]; let a = ang, px = x, py = y; const st = len / m;
+    for (let j = 1; j <= m; j++) {
+      a += Math.sin(ph - j * .8) * curl * .3;
+      px += Math.cos(a) * st; py += Math.sin(a) * st; pts.push({ x: px, y: py });
+    }
+    for (let j = 1; j <= m; j++) {
+      g.globalAlpha = alpha * (1 - .55 * j / m);
+      g.lineWidth = w * (1 - j / (m + 1)) + .5;
+      g.beginPath(); g.moveTo(pts[j - 1].x, pts[j - 1].y); g.lineTo(pts[j].x, pts[j].y); g.stroke();
+    }
+    this.tips.push(pts[m]);
+    return pts;
+  }
+  membrane(g, bases, strands, frac, alpha) {
+    if (strands.length < 2) return;
+    const j = Math.round(frac * (strands[0].length - 1));
+    g.globalAlpha = alpha; g.beginPath();
+    g.moveTo(bases[0].x, bases[0].y);
+    for (const b of bases) g.lineTo(b.x, b.y);
+    for (let k = strands.length - 1; k >= 0; k--) g.lineTo(strands[k][j].x, strands[k][j].y);
+    g.closePath(); g.fill();
+  }
+  finRow(g, P, u0, u1, N, side, lenA, lenB, sweep, curlBase, phOff) {
+    const S = this.size, n = P.length, as = Math.abs(this.flip), out = [], bases = [];
+    for (let k = 0; k < N; k++) {
+      const f = N > 1 ? k / (N - 1) : 0, u = lerp(u0, u1, f), p = P[Math.round(u * (n - 1))];
+      const w = this.width(u) * .85;
+      const b = { x: p.x + p.nx * side * w, y: p.y + p.ny * side * w };
+      const vx = -p.fx * sweep + p.nx * side, vy = -p.fy * sweep + p.ny * side;
+      const len = S * this.finLen * lerp(lenA, lenB, f) * (.25 + .75 * as) * (.85 + .3 * this.rand[k + 20]);
+      out.push(this.strand(g, b.x, b.y, Math.atan2(vy, vx), len, S * .02 * this.finW, this.wph - phOff - k * .35, curlBase, this.finAlpha));
+      bases.push(b);
+    }
+    this.membrane(g, bases, out, .75, this.finAlpha * this.memb * .9);
+  }
+  draw(g) {
+    const P = this.points(), n = P.length, S = this.size, W = S * this.girth, s = this.flip;
+    this.tips.length = 0;
+    g.lineCap = 'round';
+    g.fillStyle = g.strokeStyle = this.finColor || this.color;
+    // tail fan
+    const T = P[n - 1], T2 = P[n - 3], back = Math.atan2(T.y - T2.y, T.x - T2.x), tail = [];
+    for (let k = 0; k < this.tailN; k++) {
+      const sk = k / (this.tailN - 1) - .5;
+      const len = S * this.finLen * .5 * (.7 + .5 * this.rand[k]) * (1 - .3 * Math.abs(sk));
+      tail.push(this.strand(g, T.x, T.y, back + sk * this.finSpread + Math.sin(this.wph - 1.2) * .25,
+        len, S * .035 * this.finW, this.wph - 2 - k * .22, .9, this.finAlpha));
+    }
+    this.membrane(g, [T], tail, .7, this.finAlpha * this.memb);
+    // dorsal (up side), anal (down side), pelvic
+    if (this.dorsalN) this.finRow(g, P, .2, .62, this.dorsalN, s, .12, .4, .75, .6, 1);
+    if (this.analN) this.finRow(g, P, .42, .86, this.analN, -s, .16, .5, .7, .7, 1.4);
+    if (this.pelvic) this.finRow(g, P, .3, .34, 2, -s, .45, .5, .35, .5, .6);
+    // body
+    g.globalAlpha = 1; g.fillStyle = this.color;
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const p = P[i], w = this.width(p.u); g.lineTo(p.x + p.nx * w, p.y + p.ny * w); }
+    for (let i = n - 1; i >= 0; i--) { const p = P[i], w = this.width(p.u); g.lineTo(p.x - p.nx * w, p.y - p.ny * w); }
+    g.closePath(); g.fill();
+    const H = P[0];
+    g.beginPath(); g.ellipse(H.x, H.y, W * .75, W * .62, Math.atan2(H.fy, H.fx), 0, TAU); g.fill();
+    // spots
+    for (const sp of this.spots) {
+      const p = P[Math.round(sp.u * (n - 1))], w = this.width(sp.u);
+      g.globalAlpha = sp.a ?? 1; g.fillStyle = sp.c || this.spotColor;
+      g.beginPath(); g.arc(p.x + p.nx * sp.o * w * s, p.y + p.ny * sp.o * w * s, sp.r * W, 0, TAU); g.fill();
+    }
+    // pectoral fan
+    g.fillStyle = g.strokeStyle = this.finColor || this.color;
+    const pp = P[Math.round(.2 * (n - 1))], pa = Math.atan2(-pp.fy, -pp.fx) - s * (.7 + .35 * Math.sin(this.t * 6));
+    const pec = [];
+    for (let k = 0; k < 3; k++) pec.push(this.strand(g, pp.x, pp.y, pa + (k - 1) * .25, S * .17 * this.finLen ** .5, S * .015, this.wph + k, .4, this.finAlpha * .8, 4));
+    this.membrane(g, [pp], pec, .9, this.finAlpha * .35);
+    // eye
+    g.globalAlpha = 1; g.fillStyle = this.eye;
+    g.beginPath(); g.arc(H.x + H.fx * W * .3 + H.nx * s * W * .22, H.y + H.fy * W * .3 + H.ny * s * W * .22, W * .17, 0, TAU); g.fill();
+  }
+}
+function randomSpots(r, count, dark) {
+  const out = [];
+  for (let i = 0; i < count; i++) out.push({ u: .1 + r() * .8, o: (r() * 2 - 1) * .7, r: .2 + r() * .5, a: dark ? .35 + r() * .4 : 1 });
+  return out;
+}
+
+// ---------------------------------------------------------------- palettes
+const THEMES = {
+  night: {
+    bg: '#0a100c', pond: '#05171e', pondDeep: '#031017',
+    water: ramp(['#0f4a5c', '#1d7280', '#3aa6a8', '#8fe0d6'], 8), shadow: '#020a0e',
+    grass: ['#173a1e', '#1f4f28', '#2a6332', '#377a3e', '#4b914c'],
+    flowers: ['#ff6fa8', '#ffd166', '#b18cff', '#f4f4f4', '#ff8c42', '#7ad7ff'],
+    sand: ['#6d5c3e', '#8a7650', '#a38d62'], stone: ['#5d6268', '#7a8087', '#9aa1a8'],
+    reed: ['#3f8f4a', '#5aa84f', '#2f6b3a'], cattail: '#9a6a38',
+    pad: ['#2e7d3c', '#3f9a4a', '#58b35a'], padRim: '#1f5e2c',
+    lotus: ['#ff8fb8', '#ffc2d8', '#fff0f5'], lotusCore: '#ffd166',
+    cherry: ['#ff9ec7', '#f7b6d2', '#ffd1e3', '#e86a9a', '#c94f7c'],
+    maple: ['#ff6b35', '#ffa62b', '#e63946', '#c1121f', '#ffbe55'],
+    petal: ['#ffc2d8', '#ff9ec7'], leaf: ['#ffa62b', '#e63946'], food: '#c99a4a',
+    dark: '#56606a', light: null
+  },
+  paper: {
+    bg: '#efe8d6', pond: '#dfe8e3', pondDeep: '#cddcd8',
+    water: ramp(['#a9c7c6', '#7fadb0', '#4f8a93', '#2c6372'], 8), shadow: '#9fb5b3',
+    grass: ['#bcc49a', '#a7b384', '#93a46f', '#7f925d', '#c9cfaa'],
+    flowers: ['#c8577a', '#d49a2a', '#7d5fa8', '#c84b3a', '#3f7fa8', '#e07b39'],
+    sand: ['#c9b48a', '#b9a074', '#d8c7a0'], stone: ['#9a958c', '#7f7a72', '#b2ada3'],
+    reed: ['#6e8a4c', '#5b7740', '#869d5f'], cattail: '#7a5230',
+    pad: ['#5f8f4e', '#4f7f42', '#76a35e'], padRim: '#3f6634',
+    lotus: ['#d4668f', '#e28fb0', '#b84a74'], lotusCore: '#d49a2a',
+    cherry: ['#e08aa8', '#d0708f', '#eaa9bf', '#c4587c', '#f0bccd'],
+    maple: ['#d9622b', '#c8452f', '#e08a2a', '#b33a26', '#e9a03d'],
+    petal: ['#d0708f', '#e08aa8'], leaf: ['#d9622b', '#c8452f'], food: '#8a6a3a',
+    dark: '#2d2a26', light: '#9c9488'
+  }
+};
+let themeName = 'night', TH = THEMES.night;
+try { if (!EMBED && localStorage.getItem('pondTheme') === 'paper') themeName = 'paper'; } catch (e) {}
+if (new URLSearchParams(location.search).get('theme') === 'paper') themeName = 'paper';
+
+// ---------------------------------------------------------------- grid + scene
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const CW = 8, CH = 14;
+let W, H, dpr, cols, rows, staticLayer, canopyLayer, cellPond, cellDepth, cellShade;
+const buf = document.createElement('canvas'), bctx = buf.getContext('2d', { willReadFrequently: true });
+let pond = null;
+
+// value noise for patches
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return lerp(lerp(a, b, u), lerp(c, d, u), v);
+}
+const pick = (arr, h) => arr[Math.min(arr.length - 1, Math.floor(h * arr.length))];
+
+function makePond() {
+  const r = rng(4242);
+  return {
+    cx: W * .5, cy: H * .52, rx: W * .4, ry: H * .37,
+    w: [r() * TAU, r() * TAU, r() * TAU],
+  };
+}
+// normalised radius: < 1 inside the pond
+function rho(x, y) {
+  const p = pond, dx = (x - p.cx) / p.rx, dy = (y - p.cy) / p.ry, th = Math.atan2(dy, dx);
+  const edge = 1 + .07 * Math.sin(3 * th + p.w[0]) + .05 * Math.sin(5 * th + p.w[1]) + .025 * Math.sin(9 * th + p.w[2]);
+  return Math.hypot(dx, dy) / edge;
+}
+const trees = () => [
+  { x: W * .06, y: H * .1, r: Math.min(W, H) * .3, pal: 'cherry', seed: 3 },
+  { x: W * .95, y: H * .92, r: Math.min(W, H) * .27, pal: 'maple', seed: 8 },
+];
+function canopyAt(x, y) {
+  for (const t of trees()) {
+    const dx = (x - t.x) / t.r, dy = (y - t.y) / t.r, th = Math.atan2(dy, dx);
+    const edge = 1 + .12 * Math.sin(4 * th + t.seed) + .08 * Math.sin(7 * th + t.seed * 2);
+    const q = Math.hypot(dx, dy) / edge;
+    if (q < 1.25) return { t, q };
+  }
+  return null;
+}
+
+function buildScene() {
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  g.fillStyle = TH.bg; g.fillRect(0, 0, W, H);
+  g.font = `${CH - 1}px ui-monospace,Menlo,Consolas,monospace`; g.textBaseline = 'top';
+  const can = document.createElement('canvas'); can.width = cv.width; can.height = cv.height;
+  const k = can.getContext('2d'); k.scale(dpr, dpr); k.font = g.font; k.textBaseline = 'top';
+  cellPond = new Uint8Array(cols * rows); cellDepth = new Float32Array(cols * rows); cellShade = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+    const i = r * cols + col, x = col * CW, y = r * CH, cx = x + CW / 2, cy = y + CH / 2;
+    const p = rho(cx, cy), h1 = hash(col, r), h2 = hash(col + 999, r + 77);
+    if (p < 1) {
+      cellPond[i] = 1; cellDepth[i] = clamp((1 - p) / .45, 0, 1);
+      g.fillStyle = TH.pond; g.fillRect(x, y, CW, CH);
+    } else if (p < 1.05) {
+      // shoreline: sand and pebbles
+      const stone = p < 1.035 && h1 < .38;
+      g.fillStyle = stone ? pick(TH.stone, h2) : pick(TH.sand, h2);
+      g.fillText(stone ? pick('oO0@Q', hash(col, r + 5)) : pick('.:,;\'`', h2), x, y);
+    } else {
+      // banks: patchy grass with flower clusters
+      const patch = vnoise(col * .12, r * .2), bloom = vnoise(col * .07 + 40, r * .12 + 40);
+      if (bloom > .7 && h1 < .55) {
+        const fc = pick(TH.flowers, hash(Math.floor(col / 9), Math.floor(r / 5)));
+        g.fillStyle = fc; g.fillText(pick('*o@+%&', h2), x, y);
+      } else if (h1 < patch * patch * 1.1 + (p < 1.12 ? .35 : 0)) {
+        g.fillStyle = TH.grass[Math.min(4, Math.floor((patch * .8 + h2 * .4) * 5))];
+        g.fillText(pick('\',"`;.:vwVW|', h2 * .85 + patch * .15), x, y);
+      }
+    }
+    // tree canopies (drawn on their own layer above the fish) and their shade on the water
+    const cn = canopyAt(cx, cy);
+    if (cn) {
+      if (cn.q < 1.12) cellShade[i] = 1;
+      const dens = cn.q < .8 ? .95 : clamp(1 - (cn.q - .8) / .3, 0, 1) * .7;
+      if (cn.q < 1.1 && h2 < dens) {
+        k.fillStyle = cellPond[i] ? TH.pond : TH.bg; k.fillRect(x, y, CW, CH);
+        const lit = clamp(.8 - cn.q * .5 + vnoise(col * .25, r * .4) * .5, 0, .999);
+        k.fillStyle = pick(TH[cn.t.pal], lit); k.fillText(pick('%&@#8*SB', h1), x, y);
+      }
+    }
+  }
+  staticLayer = c; canopyLayer = can;
+}
+
+// ---------------------------------------------------------------- creatures and things
+const KOI = [
+  { body: '#ff6a1a', spot: '#fff4e6' }, { body: '#f4f1ea', spot: '#ff3b1f' }, { body: '#ffc43d', spot: '#ffe8a3' },
+  { body: '#f4f1ea', spot: '#1c1c1c', spot2: '#ff3b1f' }, { body: '#1c1c1c', spot: '#ff4b2b', spot2: '#f4f1ea' },
+  { body: '#a0703c', spot: '#c99a5e' }, { body: '#7d9cc0', spot: '#ff7b3a' }, { body: '#ff4b2b', spot: '#f4f1ea' },
+  { body: '#eeeeee', spot: '#ff6a1a' },
+];
+let fish = [], pads = [], reeds = [], petals = [], ripples = [], food = [], mouse = null, raining = false;
+
+function randomInPond(maxRho) {
+  for (let i = 0; i < 200; i++) {
+    const x = rand(pond.cx - pond.rx, pond.cx + pond.rx), y = rand(pond.cy - pond.ry, pond.cy + pond.ry);
+    if (rho(x, y) < maxRho) return [x, y];
+  }
+  return [pond.cx, pond.cy];
+}
+
+function populate() {
+  const S = Math.min(W, H);
+  fish = KOI.map((k, j) => {
+    const r = rng(300 + j), [x, y] = randomInPond(.6);
+    const spots = Array.from({ length: 5 }, () => ({ u: .1 + r() * .65, o: (r() * 2 - 1) * .6, r: .35 + r() * .5, c: r() < .3 && k.spot2 ? k.spot2 : k.spot }));
+    return new Fish({
+      x, y, heading: rand(0, TAU), seed: 300 + j, size: S * rand(.16, .21), speed: S * rand(.035, .045),
+      finLen: .6, finSpread: 1, girth: .145, minTurn: .8, tailN: 7, dorsalN: 0, analN: 0, pelvic: true,
+      wfreq: 3, amp: .09, color: k.body, finColor: k.body, finAlpha: .75, spots, eye: '#111'
+    });
+  });
+  const r = rng(77);
+  pads = [];
+  for (let j = 0; j < 11; j++) {
+    // pads favour the shallows near the bank
+    let x, y;
+    for (let t = 0; t < 100; t++) { [x, y] = randomInPond(.92); if (rho(x, y) > .55) break; }
+    pads.push({ x, y, ox: x, oy: y, r: S * (.035 + r() * .035), notch: r() * TAU, flower: r() < .45, ph: r() * TAU });
+  }
+  reeds = [];
+  for (let j = 0; j < 14; j++) {
+    const th = r() * TAU;
+    for (let n = 0; n < 4 + (r() * 5 | 0); n++) {
+      const a = th + (r() - .5) * .12, rr = 1.0 + (r() - .3) * .05;
+      // walk outward along the angle until rho hits the target ring
+      let x = pond.cx, y = pond.cy;
+      for (let s = 0; s < 400; s++) { x = pond.cx + Math.cos(a) * pond.rx * s / 300; y = pond.cy + Math.sin(a) * pond.ry * s / 300; if (rho(x, y) > rr) break; }
+      reeds.push({ c: Math.round(x / CW), r: Math.round(y / CH), h: 3 + (r() * 5 | 0), ph: r() * TAU, cat: r() < .7 });
+    }
+  }
+  petals = Array.from({ length: 45 }, () => newPetal(true));
+}
+function newPetal(anywhere) {
+  const tr = trees()[R() < .6 ? 0 : 1];
+  let x, y;
+  if (anywhere) [x, y] = randomInPond(.95);
+  else { const a = rand(0, TAU), d = tr.r * rand(.3, 1); x = tr.x + Math.cos(a) * d; y = tr.y + Math.sin(a) * d; }
+  return { x, y, kind: tr.pal, life: rand(25, 60), ch: pick('\',`.~', R()), vx: 0, vy: 0, ph: rand(0, TAU) };
+}
+
+// ---------------------------------------------------------------- behaviour
+function avoid(f, reach) {
+  let rx = 0, ry = 0; const Rr = f.size * reach, h = f.head;
+  for (const o of fish) if (o !== f) for (const q of [o.spine[0], o.spine[o.segs >> 1]]) {
+    const dx = h.x - q.x, dy = h.y - q.y, d = Math.hypot(dx, dy);
+    if (d < Rr && d > 0) { const w = (1 - d / Rr) ** 2; rx += dx / d * w; ry += dy / d * w; }
+  }
+  if (rx || ry) f.desired = Math.atan2(Math.sin(f.desired) + ry * 2, Math.cos(f.desired) + rx * 2);
+}
+// pond walls: look ahead; if that point is near the bank, commit to a turn that curls toward the middle
+function pondContain(f, dt) {
+  const h = f.head, la = f.size * 1.2, x = h.x + Math.cos(f.heading) * la, y = h.y + Math.sin(f.heading) * la;
+  const cx = pond.cx - h.x, cy = pond.cy - h.y;
+  if (rho(x, y) > .9 || rho(h.x, h.y) > .88) {
+    if (!(f.ret > 0)) f.sense = Math.sign(Math.cos(f.heading) * cy - Math.sin(f.heading) * cx) || 1;
+    f.ret = 1.2; f.wx = null;
+  }
+  if (f.ret > 0) {
+    f.ret -= dt;
+    const toC = Math.atan2(cy, cx);
+    f.desired = Math.abs(angDiff(f.heading, toC)) < 1.2 ? toC : f.heading + f.sense * 1.6; f.urg = 2;
+  }
+}
+function wander(f, dt) {
+  f.wt = (f.wt ?? 0) - dt; const h = f.head;
+  if (f.wx == null || f.wt < 0 || Math.hypot(f.wx - h.x, f.wy - h.y) < f.size * .6) {
+    for (let t = 0; t < 20; t++) {
+      const a = f.heading + rand(-.9, .9), d = f.size * rand(1.4, 3);
+      f.wx = h.x + Math.cos(a) * d; f.wy = h.y + Math.sin(a) * d;
+      if (rho(f.wx, f.wy) < .7) break;
+      if (t === 19) [f.wx, f.wy] = randomInPond(.6);
+    }
+    f.wt = rand(8, 14);
+  }
+  return [f.wx, f.wy];
+}
+
+function sim(dt, t) {
+  for (const rp of ripples) rp.t += dt;
+  ripples = ripples.filter(rp => rp.t < rp.life);
+  if (raining ? R() < dt * 9 : R() < dt * .35) {
+    const [x, y] = randomInPond(.97); ripples.push({ x, y, t: 0, life: raining ? 1.6 : 2.4, s: raining ? 55 : 70, a: raining ? .9 : .6 });
+  }
+  for (const fd of food) { fd.life -= dt; fd.r = Math.max(1.5, fd.r - dt * .2); }
+  food = food.filter(fd => fd.life > 0 && !fd.eaten);
+  const mIn = mouse && rho(mouse.x, mouse.y) < .95;
+  fish.forEach((f, k) => {
+    let best = null, bd = 1e9;
+    for (const fd of food) { const d = Math.hypot(fd.x - f.head.x, fd.y - f.head.y); if (d < bd) { bd = d; best = fd; } }
+    let mul = 1;
+    if (best && bd < Math.min(W, H) * .7) {
+      f.steer(best.x, best.y, dt, 1.3); mul = 2.2;
+      if (bd < f.size * .12) { best.eaten = true; ripples.push({ x: best.x, y: best.y, t: 0, life: 1.4, s: 50, a: .9 }); }
+    } else if (mIn && Math.hypot(mouse.x - f.head.x, mouse.y - f.head.y) < Math.min(W, H) * .45) {
+      const a = t * .15 + k * TAU / fish.length;
+      f.steer(mouse.x + Math.cos(a) * f.size * .9, mouse.y + Math.sin(a) * f.size * .9, dt); mul = 1.4;
+    } else {
+      const [tx, ty] = wander(f, dt); f.steer(tx, ty, dt);
+    }
+    avoid(f, .7); pondContain(f, dt); f.update(dt, mul);
+  });
+  // pads bob on slow, small loops; petals drift on a lazy swirl and get pushed by ripples
+  for (const p of pads) { p.x = p.ox + Math.sin(t * .11 + p.ph) * 6; p.y = p.oy + Math.cos(t * .09 + p.ph) * 4; }
+  for (const p of petals) {
+    const dx = p.x - pond.cx, dy = p.y - pond.cy;
+    p.vx = lerp(p.vx, -dy * .012 + Math.sin(t * .3 + p.ph) * 3, dt * .5);
+    p.vy = lerp(p.vy, dx * .006 + Math.cos(t * .25 + p.ph) * 2, dt * .5);
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+  }
+  petals = petals.map(p => p.life > 0 && rho(p.x, p.y) < .99 ? p : newPetal(false));
+}
+
+// ---------------------------------------------------------------- render
+const FISH_EDGE = '.:+oO', FISH_BODY = '@@@@#%';
+function themedColor(R_, G, B) {
+  const lum = .3 * R_ + .59 * G + .11 * B;
+  if (themeName === 'night' && lum < 70) return TH.dark;          // black koi stay visible at night
+  if (themeName === 'paper' && lum > 225) return TH.light;         // white koi read as ash on paper
+  return `rgb(${R_},${G},${B})`;
+}
+function render(t) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.drawImage(staticLayer, 0, 0, W, H);
+  ctx.font = `${CH - 1}px ui-monospace,Menlo,Consolas,monospace`; ctx.textBaseline = 'top';
+  const bold = `bold ${CH - 1}px ui-monospace,Menlo,Consolas,monospace`, reg = ctx.font;
+
+  // fish into the low-res buffer (transparent background: alpha = coverage)
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.clearRect(0, 0, cols, rows);
+  bctx.setTransform(1 / CW, 0, 0, 1 / CH, 0, 0);
+  for (const f of fish) f.draw(bctx);
+  bctx.globalAlpha = 1;
+  const img = bctx.getImageData(0, 0, cols, rows).data;
+
+  // water: drifting interference pattern, denser and lighter in the shallows, rings from ripples, fish shadows
+  const L = TH.water.length, buckets = Array.from({ length: L + 1 }, () => []);
+  for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+    const i = r * cols + col;
+    if (!cellPond[i] || img[i * 4 + 3] > 40) continue;
+    const x = col * CW + CW / 2, y = r * CH + CH / 2, d = cellDepth[i];
+    const si = ((r - 1) * cols + (col - 1)) * 4;
+    if (r > 0 && col > 0 && img[si + 3] > 90) { buckets[L].push(col, r, 2); continue; }
+    let v = (Math.sin(x * .045 + t * .5 + Math.sin(y * .06 - t * .3) * 1.5) + Math.sin(y * .08 + t * .35 + x * .01) * .7 + 1.7) / 3.4;
+    v += (1 - d) * .18;
+    let ring = 0;
+    for (const rp of ripples) {
+      const dist = Math.hypot(x - rp.x, (y - rp.y) * 1.15), rad = rp.t * rp.s;
+      if (dist < rad + 14) ring += Math.exp(-(((dist - rad) / 7) ** 2)) * (1 - rp.t / rp.life) * rp.a;
+    }
+    v += ring * .9;
+    if (cellShade[i]) v -= .12;
+    if (v < .5) continue;
+    const ch = ring > .35 ? (ring > .7 ? 'O' : 'o') : v > .86 ? '~' : v > .72 ? '-' : v > .6 ? ',' : '.';
+    const lvl = clamp(Math.floor((1 - d) * .55 * L + (v - .5) * 1.6 * L * .5 + ring * 3), 0, L - 1);
+    buckets[lvl].push(col, r, ch.charCodeAt(0));
+  }
+  for (let l = 0; l < L; l++) {
+    ctx.fillStyle = TH.water[l]; const a = buckets[l];
+    for (let j = 0; j < a.length; j += 3) ctx.fillText(String.fromCharCode(a[j + 2]), a[j] * CW, a[j + 1] * CH);
+  }
+  ctx.fillStyle = TH.shadow; const sh = buckets[L];
+  for (let j = 0; j < sh.length; j += 3) ctx.fillText(':', sh[j] * CW, sh[j + 1] * CH);
+
+  ctx.font = bold;
+  // koi: texture from a per-cell hash so bodies read as scales, colour straight from the buffer
+  for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+    const i = (r * cols + col) * 4, a = img[i + 3];
+    if (a < 40) continue;
+    const v = a / 255, h = hash(col, r);
+    ctx.fillStyle = themedColor(img[i], img[i + 1], img[i + 2]);
+    ctx.fillText(v < .85 ? FISH_EDGE[Math.floor(v / .85 * FISH_EDGE.length)] : pick(FISH_BODY, h), col * CW, r * CH);
+  }
+  ctx.font = reg;
+  // food pellets
+  ctx.fillStyle = TH.food;
+  for (const fd of food) ctx.fillText(fd.r > 3 ? 'o' : '.', fd.x - CW / 2, fd.y - CH / 2);
+  // petals ride the surface above the fish
+  for (const p of petals) { ctx.fillStyle = pick(TH[p.kind === 'cherry' ? 'petal' : 'leaf'], hash(p.ph * 100 | 0, 1)); ctx.fillText(p.ch, p.x, p.y); }
+
+  // lily pads: rim in brackets, radial veins inside, a notch, sometimes a lotus
+  for (const p of pads) {
+    const c0 = Math.floor((p.x - p.r) / CW), c1 = Math.ceil((p.x + p.r) / CW), r0 = Math.floor((p.y - p.r) / CH), r1 = Math.ceil((p.y + p.r) / CH);
+    for (let r = r0; r <= r1; r++) for (let col = c0; col <= c1; col++) {
+      const x = col * CW + CW / 2, y = r * CH + CH / 2, dx = x - p.x, dy = (y - p.y) * 1.1, q = Math.hypot(dx, dy) / p.r;
+      if (q > 1) continue;
+      const ang = Math.atan2(dy, dx);
+      if (q > .15 && Math.abs(angDiff(ang, p.notch)) < .28) continue;
+      ctx.fillStyle = TH.pond; ctx.fillRect(col * CW, r * CH, CW, CH);
+      let ch, color;
+      if (p.flower && q < .42) {
+        ch = q < .16 ? 'o' : pick('*@%', hash(col, r)); color = q < .16 ? TH.lotusCore : pick(TH.lotus, hash(r, col));
+      } else if (q > .78) {
+        ch = Math.abs(dx) > Math.abs(dy) * 1.2 ? (dx < 0 ? '(' : ')') : (dy < 0 ? '_' : '-'); color = TH.padRim;
+      } else {
+        const a8 = ((Math.round(ang / (Math.PI / 4)) % 4) + 4) % 4;
+        ch = '-\\|/'[a8]; color = pick(TH.pad, q);
+      }
+      ctx.fillStyle = color; ctx.fillText(ch, col * CW, r * CH);
+    }
+  }
+  // reeds and cattails, swaying from the base
+  for (const rd of reeds) {
+    for (let k = 0; k < rd.h; k++) {
+      const f = k / rd.h, sway = Math.sin(t * 1.1 + rd.ph + rd.c * .05) * 1.6 * f * f;
+      const col = rd.c + Math.round(sway), r = rd.r - k;
+      const cat = rd.cat && k >= rd.h - 2;
+      const lean = Math.cos(t * 1.1 + rd.ph + rd.c * .05);
+      ctx.fillStyle = cellPond[r * cols + col] ? TH.pond : TH.bg; ctx.fillRect(col * CW, r * CH, CW, CH);
+      ctx.fillStyle = cat ? TH.cattail : TH.reed[k % TH.reed.length];
+      ctx.fillText(cat ? (k === rd.h - 1 ? '!' : '#') : Math.abs(sway) < .3 ? '|' : lean > 0 ? '/' : '\\', col * CW, r * CH);
+    }
+  }
+  ctx.drawImage(canopyLayer, 0, 0, W, H);
+}
+
+// grass shimmer: a few bank cells per frame swap glyphs on the static layer, so the banks feel alive
+function shimmer() {
+  const g = staticLayer.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = `${CH - 1}px ui-monospace,Menlo,Consolas,monospace`; g.textBaseline = 'top';
+  for (let n = 0; n < 60; n++) {
+    const col = R() * cols | 0, r = R() * rows | 0, i = r * cols + col;
+    if (cellPond[i] || rho(col * CW + CW / 2, r * CH + CH / 2) < 1.05) continue;
+    const patch = vnoise(col * .12, r * .2), bloom = vnoise(col * .07 + 40, r * .12 + 40);
+    if (bloom > .7 || R() > patch * patch * 1.1) continue;
+    g.fillStyle = TH.bg; g.fillRect(col * CW, r * CH, CW, CH);
+    g.fillStyle = TH.grass[Math.min(4, Math.floor((patch * .8 + R() * .4) * 5))];
+    g.fillText(pick('\',"`;.:vwVW|', R()), col * CW, r * CH);
+  }
+}
+
+// ---------------------------------------------------------------- setup + loop
+function resize() {
+  if (W === innerWidth && H === innerHeight) return;
+  dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cols = Math.ceil(W / CW) + 1; rows = Math.ceil(H / CH) + 1;
+  buf.width = cols; buf.height = rows;
+  pond = makePond(); buildScene(); populate();
+  if (typeof warm === 'function') warm();
+}
+function setTheme(name) {
+  themeName = name; TH = THEMES[name];
+  document.documentElement.dataset.theme = name;
+  document.getElementById('theme').textContent = name === 'night' ? 'paper' : 'night';
+  if (!EMBED) try { localStorage.setItem('pondTheme', name); } catch (e) {}
+  if (W) buildScene();
+}
+addEventListener('resize', resize);
+cv.addEventListener('pointermove', e => mouse = { x: e.clientX, y: e.clientY });
+cv.addEventListener('pointerleave', () => mouse = null);
+cv.addEventListener('pointerdown', e => {
+  if (rho(e.clientX, e.clientY) > 1) return;
+  ripples.push({ x: e.clientX, y: e.clientY, t: 0, life: 3, s: 120, a: 1 });
+  for (let i = 0; i < 8; i++) food.push({ x: e.clientX + rand(-28, 28), y: e.clientY + rand(-20, 20), life: 18, r: 4 });
+});
+addEventListener('message', e => { const n = e.data && e.data.pondTheme; if (n && THEMES[n] && n !== themeName) setTheme(n); });
+document.getElementById('theme').addEventListener('click', () => setTheme(themeName === 'night' ? 'paper' : 'night'));
+addEventListener('keydown', e => {
+  if (e.key === 't') setTheme(themeName === 'night' ? 'paper' : 'night');
+  if (e.key === 'r') raining = !raining;
+});
+const qs2 = new URLSearchParams(location.search), qt2 = +qs2.get('t');
+if (qs2.has('rain')) raining = true;
+setTheme(themeName);
+resize();
+// ?t=<seconds>&pause renders a still after simulating that long (for screenshots)
+function warm() {
+  if (!qt2) return;
+  T = 0; for (let i = 0; i < qt2 * 60; i++) { T += 1 / 60; sim(1 / 60, T); }
+  if (qs2.has('pause')) render(T);
+}
+warm();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  sim(dt, T); shimmer(); render(T);
+  requestAnimationFrame(loop);
+}
+render(T);
+if (!qs2.has('pause')) requestAnimationFrame(loop);
+</script>
+</body>
+</html>

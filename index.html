@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ryan Lagasse</title>
   <meta name="description" content="Ryan Lagasse. I try to understand what is going on inside language models, and I work on making them safe.">
-  <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script>try { const t = localStorage.getItem('theme'); document.documentElement.dataset.theme = t || 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/koi.css">
   <style>
     .hello { margin-top: 72px; }
     .hello h1 { font-size: 21px; font-weight: 500; letter-spacing: -0.005em; margin-bottom: 18px; }
@@ -57,11 +58,15 @@
   </style>
 </head>
 <body>
-<div class="wrap">
+<section class="pond-hero">
+  <iframe data-src="pond.html?embed" title="ASCII koi pond: click the water to feed the koi" loading="eager"></iframe>
   <header class="bar">
     <a class="mark" href="./"><canvas aria-hidden="true"></canvas>Ryan Lagasse</a>
     <span class="bar-r"><button class="crab-btn" type="button" data-crabs="assets/crabs/" aria-label="Release the crabs" title="release the crabs"><img src="assets/crabs/code.gif" width="80" height="80" alt=""></button><button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.4 5.4 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8C12.92 3.04 12.46 3 12 3z"/></svg></button></span>
   </header>
+</section>
+<div class="pond-cap label"><b>~</b> the koi pond &middot; click the water to feed them &middot; press r for rain <b>~</b></div>
+<div class="wrap">
 
   <main>
     <section class="hello">
@@ -72,7 +77,7 @@
 
     <figure class="window">
       <a class="over label" href="spaceships/">new spaceships I found in the soup →</a>
-      <div class="frame"><canvas id="life" aria-label="Conway's Game of Life. Click or drag to add cells."></canvas></div>
+      <div class="frame"><canvas id="life-ascii" aria-label="Conway's Game of Life. Click or drag to add cells."></canvas></div>
       <figcaption class="under label">
         <span>Conway's life · gen <span id="life-gen">0000</span><span class="hint"> · draw on it</span></span>
         <span><button id="life-pause" type="button">pause</button><button id="life-reset" type="button">reseed</button></span>
@@ -118,12 +123,28 @@
     </section>
   </main>
 
+  <section class="grove" aria-label="A treeline of swaying ASCII trees">
+    <a class="label grove-link" href="trees/">ascii trees &rarr;</a>
+    <canvas id="grove" aria-hidden="true"></canvas>
+  </section>
+  <div class="fishline" aria-hidden="true"><span class="f1">&gt;&lt;(((&#186;&gt;</span><span class="f2">&lt;&#186;)))&gt;&lt;</span><span class="f3">&gt;&lt;&gt;</span></div>
   <footer class="foot">
     <span class="label">© 2026 Ryan Lagasse</span>
     <span class="label"><a href="https://github.com/RyanLagasse" target="_blank" rel="noopener">github</a> · <a href="https://scholar.google.com/citations?user=QK2Md6wAAAAJ&hl=en" target="_blank" rel="noopener">scholar</a> · <a href="https://www.linkedin.com/in/lagasse-ryan/" target="_blank" rel="noopener">linkedin</a></span>
   </footer>
 </div>
 <script src="assets/patterns.js"></script>
+<script src="assets/koi.js"></script>
+<script src="assets/trees.js"></script>
+<script>
+  // a treeline across the bottom of the page: Japanese pines and maples mixed with San Francisco trees
+  AsciiTrees.scene(document.getElementById('grove'), { font: 10, trees: [
+    { kind: 'cypress', x: 0.07, h: 0.62, seed: 21, windy: 1.4 }, { kind: 'kuromatsu', x: 0.18, h: 0.86, seed: 3 },
+    { kind: 'sakura', x: 0.31, h: 0.7, seed: 7 }, { kind: 'redwood', x: 0.42, h: 0.98, seed: 17 },
+    { kind: 'momiji', x: 0.52, h: 0.58, seed: 9 }, { kind: 'oak', x: 0.64, h: 0.7, seed: 19 },
+    { kind: 'eucalyptus', x: 0.76, h: 0.84, seed: 13 }, { kind: 'kuromatsu', x: 0.87, h: 0.7, seed: 5 },
+    { kind: 'sakura', x: 0.96, h: 0.6, seed: 11 } ] });
+</script>
 <script src="assets/anthropeum.js"></script>
 <script src="assets/crabs.js"></script>
 </body>

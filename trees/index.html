@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trees · Ryan Lagasse</title>
+  <script>try { const t = localStorage.getItem('theme'); document.documentElement.dataset.theme = t || 'dark'; } catch (e) { document.documentElement.dataset.theme = 'dark'; }</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/koi.css">
+  <style>
+    .wrap.wide { max-width: 1080px; }
+    .head { margin-top: 56px; max-width: 640px; }
+    .head h1 { font-size: 30px; font-weight: 400; letter-spacing: -0.01em; }
+    .head p { margin-top: 12px; color: var(--sub); }
+    .grp { margin-top: 56px; }
+    .trees { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 18px; margin-top: 18px; }
+    .tree { border: 1px dashed var(--rule); border-radius: 6px; background: var(--paper-2); overflow: hidden; }
+    .tree canvas { display: block; width: 100%; height: 400px; }
+    .tree .cap { padding: 12px 16px 14px; border-top: 1px dashed var(--rule); }
+    .tree h2 { font-size: 20px; font-weight: 400; line-height: 1.25; }
+    .tree .latin { margin-top: 3px; }
+    .tree .latin i { font-style: italic; text-transform: none; letter-spacing: 0.02em; }
+    .tree p { margin-top: 6px; color: var(--sub); font-size: 16px; line-height: 1.45; }
+    .back { margin-top: 40px; }
+    .back a { text-decoration: none; }
+    @media (max-width: 520px) { .trees { grid-template-columns: 1fr; } .tree canvas { height: 340px; } }
+  </style>
+</head>
+<body>
+<div class="wrap wide">
+  <header class="bar">
+    <a class="mark" href="../"><canvas aria-hidden="true"></canvas>Ryan Lagasse</a>
+    <span class="bar-r"><button class="crab-btn" type="button" data-crabs="../assets/crabs/" aria-label="Release the crabs" title="release the crabs"><img src="../assets/crabs/code.gif" width="80" height="80" alt=""></button><button class="theme" type="button" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.4 5.4 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8C12.92 3.04 12.46 3 12 3z"/></svg></button></span>
+  </header>
+
+  <div class="head">
+    <h1>Trees</h1>
+    <p>ASCII trees swaying in the wind: Japanese pines and maples, and the trees around San Francisco.</p>
+  </div>
+
+  <section class="block grp">
+    <span class="label">Japan</span>
+    <div class="trees">
+      <figure class="tree"><canvas data-tree="kuromatsu" data-seed="3" aria-label="ASCII Japanese black pine, swaying"></canvas>
+        <figcaption class="cap"><h2>Japanese black pine</h2><div class="latin label"><i>Pinus thunbergii</i> · kuromatsu</div><p>Cloud-pruned niwaki style, the foliage shaped into flat pads.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="bonsai" data-seed="5" data-ground="0" aria-label="ASCII Japanese white pine bonsai in a pot"></canvas>
+        <figcaption class="cap"><h2>Japanese white pine bonsai</h2><div class="latin label"><i>Pinus parviflora</i> · goyōmatsu</div><p>One of the classic species for bonsai.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="sakura" data-seed="7" aria-label="ASCII cherry tree in bloom, dropping petals"></canvas>
+        <figcaption class="cap"><h2>Japanese cherry</h2><div class="latin label"><i>Prunus serrulata</i> · sakura</div><p>In bloom, shedding petals on the wind.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="momiji" data-seed="9" aria-label="ASCII Japanese maple in autumn colour"></canvas>
+        <figcaption class="cap"><h2>Japanese maple</h2><div class="latin label"><i>Acer palmatum</i> · momiji</div><p>Autumn colour, a few leaves letting go.</p></figcaption></figure>
+    </div>
+  </section>
+
+  <section class="block grp">
+    <span class="label">San Francisco</span>
+    <div class="trees">
+      <figure class="tree"><canvas data-tree="cypress" data-seed="11" data-windy="1.4" aria-label="ASCII windswept Monterey cypress"></canvas>
+        <figcaption class="cap"><h2>Monterey cypress</h2><div class="latin label"><i>Hesperocyparis macrocarpa</i></div><p>Windswept and leaning, like the ones along Lands End.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="eucalyptus" data-seed="13" aria-label="ASCII blue gum eucalyptus"></canvas>
+        <figcaption class="cap"><h2>Blue gum eucalyptus</h2><div class="latin label"><i>Eucalyptus globulus</i></div><p>Tall and pale-barked, as in Sutro Forest and the Presidio.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="redwood" data-seed="17" aria-label="ASCII coast redwood"></canvas>
+        <figcaption class="cap"><h2>Coast redwood</h2><div class="latin label"><i>Sequoia sempervirens</i></div><p>The tallest trees on Earth; Muir Woods is just north of the city.</p></figcaption></figure>
+      <figure class="tree"><canvas data-tree="oak" data-seed="19" aria-label="ASCII coast live oak"></canvas>
+        <figcaption class="cap"><h2>Coast live oak</h2><div class="latin label"><i>Quercus agrifolia</i></div><p>Native to the hills all around the Bay.</p></figcaption></figure>
+    </div>
+  </section>
+
+  <p class="back label"><a href="../">← home</a></p>
+  <div class="fishline" aria-hidden="true"><span class="f1">&gt;&lt;(((&#186;&gt;</span><span class="f2">&lt;&#186;)))&gt;&lt;</span><span class="f3">&gt;&lt;&gt;</span></div>
+  <footer class="foot">
+    <span class="label">© 2026 Ryan Lagasse</span>
+    <span class="label"><a href="../">home</a></span>
+  </footer>
+</div>
+<script src="../assets/patterns.js"></script>
+<script src="../assets/crabs.js"></script>
+<script src="../assets/trees.js"></script>
+<script>
+  // each card is one tree; height and position are tuned per species so each fills its frame
+  const FIT = { kuromatsu: [0.5, 0.86], bonsai: [0.5, 0.78], sakura: [0.5, 0.78], momiji: [0.5, 0.82],
+                cypress: [0.6, 0.86], eucalyptus: [0.5, 0.92], redwood: [0.5, 0.94], oak: [0.5, 0.82] };
+  document.querySelectorAll('canvas[data-tree]').forEach(c => {
+    const k = c.dataset.tree, [x, h] = FIT[k];
+    AsciiTrees.scene(c, { trees: [{ kind: k, x, h, seed: +c.dataset.seed, windy: +(c.dataset.windy || 1) }], ground: c.dataset.ground !== '0', font: 10 });
+  });
+</script>
+</body>
+</html>
