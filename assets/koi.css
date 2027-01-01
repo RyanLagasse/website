@@ -1,21 +1,8 @@
-/* Koi pond theme (preview). Loaded after site.css: retints the site with the pond's palettes,
+/* Koi pond theme. Loaded after site.css: retints the site with the pond's palettes,
    keeps the site's serif for reading, and adds the pond hero, ASCII rules, the treeline and the footer fish. */
 
-/* paper (light) */
+/* the pond's night palette: the site is dark only */
 :root {
-  --paper: #efe8d6; --paper-2: #f6f1e3; --ink: #2d2a26; --sub: #5f5a50; --dim: #8f887a;
-  --rule: #d3c8ae; --accent: #c8522a; --accent-soft: rgba(200, 82, 42, 0.12);
-  --cell: 45, 42, 38; --trail: 200, 82, 42; --teal: #2c6372; --koi: #d9622b;
-}
-/* night (dark): the pond's own background, koi orange and pond teal */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #0a100c; --paper-2: #0f1812; --ink: #e8e2d2; --sub: #a5ad9e; --dim: #6f7a6d;
-    --rule: #26342b; --accent: #ff8a3d; --accent-soft: rgba(255, 138, 61, 0.14);
-    --cell: 232, 226, 210; --trail: 255, 138, 61; --teal: #3aa6a8; --koi: #ff6a1a;
-  }
-}
-:root[data-theme="dark"] {
   --paper: #0a100c; --paper-2: #0f1812; --ink: #e8e2d2; --sub: #a5ad9e; --dim: #6f7a6d;
   --rule: #26342b; --accent: #ff8a3d; --accent-soft: rgba(255, 138, 61, 0.14);
   --cell: 232, 226, 210; --trail: 255, 138, 61; --teal: #3aa6a8; --koi: #ff6a1a;
@@ -32,7 +19,7 @@ a:hover { text-decoration-style: solid; }
   padding: 14px 20px 0; pointer-events: none;
 }
 .pond-hero .bar > * { pointer-events: auto; }
-.pond-hero .mark, .pond-hero .theme, .pond-hero .crab-btn { background: var(--paper); }
+.pond-hero .mark, .pond-hero .crab-btn { background: var(--paper); }
 .pond-hero .mark { padding: 3px 10px 3px 6px; border-radius: 4px; border: 1px solid var(--rule); font-size: 13px; }
 .pond-cap {
   text-align: center; padding: 8px 16px; border-bottom: 1px dashed var(--rule); color: var(--dim);

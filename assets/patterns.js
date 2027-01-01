@@ -14,17 +14,7 @@
     const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return [x, w, h];
   };
 
-  /* ---------- theme toggle ---------- */
-  const redrawers = [];
-  const btn = document.querySelector('.theme');
-  if (btn) btn.addEventListener('click', () => {
-    const root = document.documentElement;
-    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    root.dataset.theme = dark ? 'light' : 'dark';
-    try { localStorage.setItem('theme', root.dataset.theme); } catch (e) {}
-    redrawers.forEach(f => f());
-  });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redrawers.forEach(f => f()));
+    const redrawers = [];
 
   /* ---------- elementary (1D) cellular automaton ----------
      <canvas data-ca="rule-or-auto" data-seed="text" data-cell="px" data-start="single|random" data-reveal> */

@@ -7,22 +7,18 @@
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
   :root{--bg:#0a100c;--ui:rgba(255,255,255,.45);--ui-strong:rgba(255,255,255,.85)}
-  :root[data-theme="paper"]{--bg:#efe8d6;--ui:rgba(60,50,35,.5);--ui-strong:rgba(40,32,20,.9)}
   canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
   .ui{position:fixed;background:var(--bg);padding:3px 8px;border-radius:3px;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ui);z-index:2}
   #title{left:10px;top:8px;pointer-events:none}
   #title b{color:var(--ui-strong);font-weight:600;margin-right:.6em}
   #hint{left:10px;bottom:8px;pointer-events:none}
-  #theme{right:16px;top:10px;background:none;border:1px solid var(--ui);border-radius:3px;padding:4px 10px;cursor:pointer}
-  #theme:hover{color:var(--ui-strong);border-color:var(--ui-strong)}
   html.embed .ui{display:none}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div class="ui" id="title"><b>05</b>koi pond — full</div>
-<div class="ui" id="hint">move cursor · click to feed · t theme · r rain</div>
-<button class="ui" id="theme">paper</button>
+<div class="ui" id="hint">move cursor · click to feed · r rain</div>
 <script>
 const TAU = Math.PI * 2;
 const PAUSED = new URLSearchParams(location.search).has('pause');
@@ -221,25 +217,9 @@ const THEMES = {
     maple: ['#ff6b35', '#ffa62b', '#e63946', '#c1121f', '#ffbe55'],
     petal: ['#ffc2d8', '#ff9ec7'], leaf: ['#ffa62b', '#e63946'], food: '#c99a4a',
     dark: '#56606a', light: null
-  },
-  paper: {
-    bg: '#efe8d6', pond: '#dfe8e3', pondDeep: '#cddcd8',
-    water: ramp(['#a9c7c6', '#7fadb0', '#4f8a93', '#2c6372'], 8), shadow: '#9fb5b3',
-    grass: ['#bcc49a', '#a7b384', '#93a46f', '#7f925d', '#c9cfaa'],
-    flowers: ['#c8577a', '#d49a2a', '#7d5fa8', '#c84b3a', '#3f7fa8', '#e07b39'],
-    sand: ['#c9b48a', '#b9a074', '#d8c7a0'], stone: ['#9a958c', '#7f7a72', '#b2ada3'],
-    reed: ['#6e8a4c', '#5b7740', '#869d5f'], cattail: '#7a5230',
-    pad: ['#5f8f4e', '#4f7f42', '#76a35e'], padRim: '#3f6634',
-    lotus: ['#d4668f', '#e28fb0', '#b84a74'], lotusCore: '#d49a2a',
-    cherry: ['#e08aa8', '#d0708f', '#eaa9bf', '#c4587c', '#f0bccd'],
-    maple: ['#d9622b', '#c8452f', '#e08a2a', '#b33a26', '#e9a03d'],
-    petal: ['#d0708f', '#e08aa8'], leaf: ['#d9622b', '#c8452f'], food: '#8a6a3a',
-    dark: '#2d2a26', light: '#9c9488'
   }
 };
-let themeName = 'night', TH = THEMES.night;
-try { if (!EMBED && localStorage.getItem('pondTheme') === 'paper') themeName = 'paper'; } catch (e) {}
-if (new URLSearchParams(location.search).get('theme') === 'paper') themeName = 'paper';
+const TH = THEMES.night;
 
 // ---------------------------------------------------------------- grid + scene
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -462,8 +442,7 @@ function sim(dt, t) {
 const FISH_EDGE = '.:+oO', FISH_BODY = '@@@@#%';
 function themedColor(R_, G, B) {
   const lum = .3 * R_ + .59 * G + .11 * B;
-  if (themeName === 'night' && lum < 70) return TH.dark;          // black koi stay visible at night
-  if (themeName === 'paper' && lum > 225) return TH.light;         // white koi read as ash on paper
+  if (lum < 70) return TH.dark;          // black koi stay visible at night
   return `rgb(${R_},${G},${B})`;
 }
 function render(t) {
@@ -585,13 +564,6 @@ function resize() {
   pond = makePond(); buildScene(); populate();
   if (typeof warm === 'function') warm();
 }
-function setTheme(name) {
-  themeName = name; TH = THEMES[name];
-  document.documentElement.dataset.theme = name;
-  document.getElementById('theme').textContent = name === 'night' ? 'paper' : 'night';
-  if (!EMBED) try { localStorage.setItem('pondTheme', name); } catch (e) {}
-  if (W) buildScene();
-}
 addEventListener('resize', resize);
 cv.addEventListener('pointermove', e => mouse = { x: e.clientX, y: e.clientY });
 cv.addEventListener('pointerleave', () => mouse = null);
@@ -600,15 +572,11 @@ cv.addEventListener('pointerdown', e => {
   ripples.push({ x: e.clientX, y: e.clientY, t: 0, life: 3, s: 120, a: 1 });
   for (let i = 0; i < 8; i++) food.push({ x: e.clientX + rand(-28, 28), y: e.clientY + rand(-20, 20), life: 18, r: 4 });
 });
-addEventListener('message', e => { const n = e.data && e.data.pondTheme; if (n && THEMES[n] && n !== themeName) setTheme(n); });
-document.getElementById('theme').addEventListener('click', () => setTheme(themeName === 'night' ? 'paper' : 'night'));
 addEventListener('keydown', e => {
-  if (e.key === 't') setTheme(themeName === 'night' ? 'paper' : 'night');
   if (e.key === 'r') raining = !raining;
 });
 const qs2 = new URLSearchParams(location.search), qt2 = +qs2.get('t');
 if (qs2.has('rain')) raining = true;
-setTheme(themeName);
 resize();
 // ?t=<seconds>&pause renders a still after simulating that long (for screenshots)
 function warm() {
@@ -618,7 +586,11 @@ function warm() {
 }
 warm();
 let last = performance.now();
+// the page around an embedded pond can ask it to take it easy for a moment
+let calm = false, beat = 0;
+addEventListener('message', e => { if (e.data && 'pondCalm' in e.data) calm = !!e.data.pondCalm; });
 function loop(now) {
+  if (calm && ++beat % 4) { requestAnimationFrame(loop); return; }
   const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
   sim(dt, T); shimmer(); render(T);
   requestAnimationFrame(loop);

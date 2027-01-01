@@ -1,21 +1,8 @@
-// Koi theme (preview): keeps the embedded pond's palette in step with the site theme,
-// and draws the Game of Life window in ASCII characters.
+// Koi theme (preview): loads the pond hero and draws the Game of Life window in filled dots.
 (() => {
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const isDark = () => {
-    const t = document.documentElement.dataset.theme;
-    return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  };
-
-  /* ---------- pond <-> site theme ---------- */
   const pond = document.querySelector('.pond-hero iframe');
-  const syncPond = () => { if (pond && pond.contentWindow) pond.contentWindow.postMessage({ pondTheme: isDark() ? 'night' : 'paper' }, '*'); };
-  if (pond) {
-    pond.src = pond.dataset.src + (pond.dataset.src.includes('?') ? '&' : '?') + 'theme=' + (isDark() ? 'night' : 'paper');
-    pond.addEventListener('load', syncPond);
-    new MutationObserver(syncPond).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncPond);
-  }
+  if (pond) pond.src = pond.dataset.src;
 
   /* ---------- Game of Life in filled dots ---------- */
   const c = document.getElementById('life-ascii');
@@ -86,7 +73,6 @@
   const resetBtn = document.getElementById('life-reset');
   if (resetBtn) resetBtn.addEventListener('click', () => { seed(); draw(); });
   new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(c);
-  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   addEventListener('resize', size);
   size(); requestAnimationFrame(loop);
 })();

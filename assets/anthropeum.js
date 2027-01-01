@@ -76,14 +76,10 @@
   };
   fill();
   addEventListener('resize', fill);
-  new MutationObserver(fill).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', fill);
 
   // try for the latest scores; keep the snapshot if the dashboard can't be read (e.g. opened from a file)
-  fetch(DASHBOARD, { cache: 'no-cache' }).then(r => r.ok ? r.text() : Promise.reject())
-    .then(h => {
-      const m = /const GAMES = (\[.*?\]);/s.exec(h);
-      const live = m && JSON.parse(m[1]);
+  fetch(DASHBOARD + 'data/generated/scores.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject())
+    .then(live => {
       if (Array.isArray(live) && live.length >= SNAPSHOT.length) { GAMES = live; fill(); }
     }).catch(() => {});
 })();
