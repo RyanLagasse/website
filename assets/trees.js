@@ -14,7 +14,6 @@
   };
   const pick = (s, h) => s[Math.min(s.length - 1, Math.floor(h * s.length))];
 
-  // palettes are written for the night (dark) theme; paper theme darkens them so they read on cream
   const PAL = {
     pine:    { bark: ['#5a4836', '#70593f', '#8c7254'], leaf: ['#265c34', '#337540', '#45904f', '#64ad63', '#93cb84'] },
     white:   { bark: ['#6a5644', '#7f6852', '#9a8168'], leaf: ['#29604b', '#36795d', '#4a9372', '#69ad8b', '#9acbab'], pot: ['#6b3a2a', '#8a4b33', '#a8613f'] },
@@ -25,14 +24,6 @@
     redwood: { bark: ['#7d3420', '#9c442a', '#b95c36'], leaf: ['#1f4f31', '#29663d', '#367f4b', '#4c9a5c', '#70b377'] },
     oak:     { bark: ['#54452f', '#6a573b', '#836c4a'], leaf: ['#36552a', '#476c32', '#5c853d', '#78a04c', '#9cbb62'] },
     ground:  ['#33592d', '#467238', '#5d8c45', '#7a6646'],
-  };
-  const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-  const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
-  const tone = (hex) => {
-    if (isDark()) return hex;
-    const [r, g, b] = hexRgb(hex), lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-    const k = lum > 0.6 ? 0.5 : lum > 0.35 ? 0.28 : 0.12, ink = [58, 51, 40];   // pull light colours toward ink
-    return `rgb(${[r, g, b].map((v, i) => Math.round(lerp(v, ink[i], k))).join(',')})`;
   };
 
   /* ---------------- the grid ---------------- */
@@ -248,8 +239,8 @@
       const gy = grid.rows - 2, w = reduced ? 0 : wind(t);
       if (opts.ground !== false) for (let x = 0; x < grid.cols; x++) {
         const h = hash(x, 7);
-        grid.put(x, gy + 1, pick('"\',.`;', h), tone(pick(PAL.ground, hash(x, 3))), 0);
-        if (h > 0.55) grid.put(x, gy, pick('"\'`,', hash(x, 9)), tone(PAL.ground[Math.floor(hash(x, 11) * 3)]), 0);
+        grid.put(x, gy + 1, pick('"\',.`;', h), pick(PAL.ground, hash(x, 3)), 0);
+        if (h > 0.55) grid.put(x, gy, pick('"\'`,', hash(x, 9)), PAL.ground[Math.floor(hash(x, 11) * 3)], 0);
       }
       for (const tr of opts.trees) {
         const bx = Math.round(tr.x * grid.cols), H = Math.max(6, tr.h * grid.rows);
@@ -277,11 +268,9 @@
       ctx.clearRect(0, 0, Wpx, Hpx);
       ctx.textBaseline = 'top';
       const ox = (Wpx - grid.cols * CW) / 2;
-      const cache = new Map();
       for (let i = 0; i < grid.ch.length; i++) {
         const ch = grid.ch[i]; if (!ch || ch === ' ') continue;
-        const raw = grid.co[i]; let col = cache.get(raw); if (!col) { col = raw.startsWith('#') ? tone(raw) : raw; cache.set(raw, col); }
-        ctx.fillStyle = col;
+        ctx.fillStyle = grid.co[i];
         ctx.fillText(ch, ox + (i % grid.cols) * CW, (i / grid.cols | 0) * CH);
       }
     };
@@ -291,7 +280,6 @@
       requestAnimationFrame(loop);
     };
     new IntersectionObserver(([en]) => { visible = en.isIntersecting; }).observe(canvas);
-    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     addEventListener('resize', size);
     size(); last = performance.now(); requestAnimationFrame(loop);
   }
